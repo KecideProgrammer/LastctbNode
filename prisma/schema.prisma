@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(uuid())
+  username     String        @unique
+  passwordHash String
+  balance      Int           @default(10000) // virtual chips only
+  handsPlayed  Int           @default(0)
+  handsWon     Int           @default(0)
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+}
+
+model Table {
+  id         String        @id @default(uuid())
+  name       String
+  smallBlind Int
+  bigBlind   Int
+  minBuyIn   Int
+  maxBuyIn   Int
+  maxSeats   Int           @default(6)
+  createdAt  DateTime      @default(now())
+  hands      HandHistory[]
+}
+
+enum TxType {
+  SIGNUP_BONUS
+  BUY_IN
+  CASH_OUT
+}
+
+/// Ledger: every balance change is a row, written in the same DB transaction as the balance update.
+model Transaction {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      TxType
+  amount    Int // positive = credit, negative = debit
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model HandHistory {
+  id        String   @id @default(uuid())
+  tableId   String
+  table     Table    @relation(fields: [tableId], references: [id])
+  players   Json // [{ id, startStack, hole }]
+  board     Json
+  actions   Json // ordered action log, enough for a replay
+  payouts   Json
+  createdAt DateTime @default(now())
+
+  @@index([tableId])
+}
