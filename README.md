@@ -1,54 +1,75 @@
 # Poker API
 
-Multiplayer Texas Hold'em on **NestJS + Prisma + PostgreSQL + Socket.io + Docker**.
-Virtual chips only, no real money.
+Мультиплеерный Техасский холдем на **NestJS + Prisma + PostgreSQL + Socket.io + Docker**.
+Только виртуальные фишки, без реальных денег.
 
-## Quick start
+## Быстрый старт
+
 ```bash
 docker compose up --build
-# Swagger:  http://localhost:3000/docs
+# Swagger: http://localhost:3000/docs
 ```
 
-## Local development
+## Разработка
+
 ```bash
 cp .env.example .env
 npm install
 docker compose up -d db
-npx prisma migrate dev --name init   # creates prisma/migrations (commit them)
+npx prisma migrate dev --name init   # создаёт prisma/migrations
 npm run start:dev
-npm test                             # engine unit + property tests
+npm test                             # тесты движка
 ```
 
-## Architecture
+## Архитектура
+
 ```
-src/game/cards.ts       deck, crypto-secure shuffle
-src/game/evaluator.ts   best-5-of-7 hand ranking (wheel, kickers)
-src/game/sidepots.ts    main/side pots + payout with odd-chip rule
-src/game/hand.ts        pure state machine of one hand (no I/O, fully testable)
-src/game/table-manager.ts  runtime: seating, buy-in/cash-out (DB transactions),
-                           turn timer, bots, hand history persistence
-src/game/game.gateway.ts   Socket.io: JWT handshake, events, reconnect
+src/game/cards.ts          колода, надёжное перемешивание
+src/game/evaluator.ts      лучшая комбинация из 7 карт
+src/game/sidepots.ts       основной и побочные банки, выплаты
+src/game/hand.ts           автомат одной раздачи (без I/O)
+src/game/table-manager.ts  места, бай-ин, таймер хода, боты, история
+src/game/game.gateway.ts   Socket.io: JWT, события, переподключение
 ```
 
-Key decisions
-- The server is the single source of truth; clients only send intents.
-- Hole cards are sent per player (`publicView`); others see `null` until showdown.
-- Balance changes happen only in DB transactions and every change is a ledger row.
-- Every finished hand is stored with its action log (replay-ready).
+**Ключевые решения**
+
+- Сервер — единственный источник правды, клиенты отправляют только намерения.
+- Закрытые карты видит только владелец, остальным приходит `null` до вскрытия.
+- Баланс меняется только в транзакциях БД, каждое изменение пишется в журнал.
+- Каждая раздача сохраняется вместе с журналом действий.
 
 ## REST
-| Method | Path | Description |
+
+| Метод | Адрес | Описание |
 |---|---|---|
-| POST | /auth/register, /auth/login | returns `accessToken` |
-| GET | /auth/me, /auth/leaderboard | profile, top players |
-| GET/POST | /tables | list / create a table |
-| GET | /tables/history | last hands |
+| POST | `/auth/register`, `/auth/login` | возвращает `accessToken` |
+| GET | `/auth/me`, `/auth/leaderboard` | профиль, лучшие игроки |
+| GET/POST | `/tables` | список / создание стола |
+| GET | `/tables/history` | последние раздачи |
 
 ## Socket.io
-Connect with `io(url, { auth: { token } })`.
 
-Client -> server (all support an ack `{ ok, error? }`):
-`table:join {tableId, buyIn}`, `table:leave`, `table:addBot {tableId}`,
-`game:action {type: fold|check|call|raise|allin, amount?}` (raise amount = "raise to"), `table:chat {text}`
+Подключение:
 
-Server -> client: `table:state`, `table:chat`, `table:left`, `auth:error`
+```js
+io(url, { auth: { token } })
+```
+
+Клиент → сервер (на каждое событие приходит ответ `{ ok, error? }`):
+
+```
+table:join {tableId, buyIn}
+table:leave
+table:addBot {tableId}
+game:action {type: fold|check|call|raise|allin, amount?}
+table:chat {text}
+```
+
+Для `raise` сумма означает «повысить до».
+
+Сервер → клиент:
+
+```
+table:state, table:chat, table:left, auth:error
+```
